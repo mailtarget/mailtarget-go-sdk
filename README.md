@@ -201,6 +201,7 @@ Each secret key is granted scopes. A call outside them is refused with HTTP 403.
 | Forms | `forms.read` | `forms.write` |
 | Pages | `pages.read` | `pages.write` |
 | Files (file manager and its labels) | `files.read` | `files.write` |
+| Links (URL shortener) | `links.read` | `links.write` |
 | Campaigns | `campaigns.read` | `campaigns.write` |
 | Templates | `campaigns.read` | — |
 | Analytics | `analytics.read` | — |
@@ -239,7 +240,7 @@ default:
 
 Calls whose response is `{"data": true|false}` (`APIKeys.Delete`, `Campaigns.Send`,
 `Campaigns.SendTest`, `Senders.Delete`, `Forms.Delete`, `Forms.Submit`, `Pages.Delete`,
-`Files.Delete`, `Files.DeleteLabel`, `Labels.Delete`, `Segments.Delete`, `Suppressions.Delete`, `Webhooks.Delete`) treat `data: false` as a failure: they
+`Files.Delete`, `Files.DeleteLabel`, `Labels.Delete`, `Links.Delete`, `Segments.Delete`, `Suppressions.Delete`, `Webhooks.Delete`) treat `data: false` as a failure: they
 return an `*openapi.Error` with `Code` `openapi.ErrCodeOperationFailed` (`"OPERATION_FAILED"`) and
 the HTTP status received, so a `nil` error always means the operation was carried out.
 
@@ -757,6 +758,42 @@ Allowed extensions: jpg, jpeg, jfif, png, gif, webp, tiff, avif, pdf, doc, docx,
 pptx, csv, txt, md, mp3, mp4, mov, avi. The name without extension may only contain letters, digits,
 spaces, `-` and `_`, and the content must match the extension. Uploads count against the plan's
 storage quota (HTTP 422 when it is used up).
+
+### Links
+
+The URL shortener: short links with a QR code, and their click analytics. It needs the company's
+URL shortener add-on. Timestamps, `From` and `To` included, are Unix milliseconds.
+
+```go
+// Slug is optional: leave it empty to get a random 8-character slug. Use the returned
+// Slug and ShortURL; the destination URL and the slug cannot be changed later.
+link, err := client.Links.Create(&openapi.CreateLinkRequest{
+    Title: "Promo Desember",
+    URL:   "https://example.com/promo?utm_source=email",
+    Slug:  "promo-des",
+})
+fmt.Println(link.ShortURL) // link.QRCodeURL is nil when no QR code was generated
+
+page, err := client.Links.List(&openapi.ListLinksParams{Search: "promo", Sort: "-totalClick"})
+link, err = client.Links.Get("link-id")
+link, err = client.Links.Update("link-id", &openapi.UpdateLinkRequest{Title: "Promo Desember 2026"})
+err = client.Links.Delete("link-id") // cannot be undone; still counts against the quota
+
+// nil params use the default range: the first day of the month five months ago (WIB) to now.
+// A range may span at most 366 days.
+analytics, err := client.Links.Analytics("link-id", &openapi.LinkRangeParams{From: from, To: to})
+stats, err := client.Links.Stats(nil) // LinkCount, TotalClicks and ClicksByDay across all links
+```
+
+- Every created link uses the URL shortener quota for good, even after it is deleted. An exhausted
+  quota, or no add-on, answers HTTP 422.
+- A slug already in use answers HTTP 409 and an invalid one 422; neither uses quota.
+- If `Create` times out or answers 5xx, the link may still have been created: check `List` before
+  retrying so the quota is not used twice.
+- `Sort` is `createdAt`, `-createdAt` (default), `title`, `-title`, `totalClick` or `-totalClick`.
+- `Analytics` gives clicks `ByDay`, `ByHour` (WIB, 24 entries), `ByWeekday` (UTC, 7 entries),
+  `Devices`, `OperatingSystems`, `Browsers` and `TopLocations` (top 5); unclassified visits are
+  named `unknown`.
 
 ### Key info
 
