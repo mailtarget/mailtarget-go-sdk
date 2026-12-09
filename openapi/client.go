@@ -60,6 +60,7 @@ type Client struct {
 	Forms          *FormsService
 	Pages          *PagesService
 	Files          *FilesService
+	Links          *LinksService
 	KeyInfo        *KeyInfoService
 
 	// Transmissions is the Open API's own send endpoint. Sending through
@@ -148,6 +149,7 @@ func New(opts ...Option) *Client {
 	c.Forms = &FormsService{c: c}
 	c.Pages = &PagesService{c: c}
 	c.Files = &FilesService{c: c}
+	c.Links = &LinksService{c: c}
 	c.KeyInfo = &KeyInfoService{c: c}
 	c.Transmissions = &TransmissionsService{c: c}
 	return c
